@@ -81,6 +81,9 @@ function buildHeader(): HTMLElement {
       render();
     };
     header.appendChild(btn);
+    const hub = el("button", "btn", "← Back to Games Hub");
+    hub.onclick = () => { window.location.href = "https://games.geeb.us"; };
+    header.appendChild(hub);
   }
   return header;
 }
