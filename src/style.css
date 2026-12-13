@@ -1,17 +1,16 @@
+@import "./vendor/geebkit/theme.css";
 :root {
   --court: #b5651d;
   --court-line: #f4e3c1;
   --panel-bg: #fff8ec;
-  --panel-border: #2c2c2c;
+  --panel-border: #26332b;
   --accent: #d1495b;
   --accent-2: #edae49;
-  --ink: #2c2c2c;
   --dead: #c9c2b4;
   --team-blue: #2f6690;
   --team-blue-tint: #cfe3f2;
   --team-red: #b3392c;
   --team-red-tint: #f6d9d3;
-  font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
   color-scheme: light;
 }
 
@@ -21,8 +20,6 @@
 
 body {
   margin: 0;
-  background: linear-gradient(180deg, #7a4a1f 0%, var(--court) 100%);
-  color: var(--ink);
   min-height: 100vh;
 }
 
@@ -37,15 +34,14 @@ body {
 
 .header {
   text-align: center;
-  color: var(--court-line);
+  color: var(--ink);
 }
 
 .title {
   margin: 0;
   font-size: 1.5rem;
   letter-spacing: 0.05em;
-  text-shadow: 2px 2px 0 var(--ink);
-  color: var(--accent-2);
+  color: var(--ink);
 }
 
 .status {
@@ -55,7 +51,7 @@ body {
 }
 
 .status--winner {
-  color: var(--accent-2);
+  color: var(--accent);
   font-size: 1.2rem;
 }
 
@@ -273,6 +269,7 @@ body {
 .btn {
   border: 2px solid var(--panel-border);
   border-radius: 8px;
+  box-shadow: 0 3px 0 var(--ink);
   padding: 0.4rem 0.75rem;
   font-size: 0.85rem;
   font-weight: bold;
@@ -281,8 +278,8 @@ body {
 }
 
 .btn--primary {
-  background: var(--accent);
-  color: #fff;
+  background: var(--gold);
+  color: var(--ink);
 }
 
 .btn--tiny {
