@@ -4,13 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## About This Project
 
-Grain Bites is a web implementation of the 2-player postcard dice-dueling game by Ian Howard. It's a single-page app: one human player vs. a heuristic computer opponent, no server or backend involved.
+Grain Bites is a web implementation of the 2-player postcard dice-dueling game by Ian Howard. It's a single-page app: play a heuristic computer opponent in the browser, or invite a friend by link (a small Node WebSocket server in `server/` holds the real game and rolls the dice).
 
 ## Tech Stack
 
 - Language: TypeScript
 - Framework / runtime: Vite (vanilla, no UI framework)
-- Other key deps: Vitest for unit tests
+- Other key deps: Vitest for unit tests; `ws` + esbuild for the game server
 
 ## Project Structure
 
@@ -23,8 +23,13 @@ Grain Bites is a web implementation of the 2-player postcard dice-dueling game b
 │   │   ├── engine.ts     # GameEngine state machine
 │   │   ├── ai.ts         # Computer opponent heuristics
 │   │   └── aiDriver.ts   # Drives the AI's turns against the engine
-│   ├── main.ts     # DOM rendering + event wiring
+│   ├── game/actions.ts  # Action type, input validation, applyAction (shared by client and server)
+│   ├── main.ts     # DOM rendering + event wiring (menu, vs computer, invite-link games)
+│   ├── net.ts / protocol.ts  # WebSocket client + message types
+│   └── vendor/geebkit/  # copied by ../geebkit/sync.sh; don't edit here
 │   └── style.css
+├── server/         # authoritative game server (rooms, persistence, hub reporting)
+├── deploy/grain-bites.service
 ├── index.html
 └── grainbites.nginx.conf  # Reference nginx config for the VPS
 ```
@@ -48,10 +53,10 @@ npm test
 ## Deploy
 
 - Source: `/home/gee/grain-bites/`
-- Web root: `dist/` inside the source directory (Vite build, same pattern as Lost Ship) — nginx serves `/home/gee/grain-bites/dist` directly, no copy to `/var/www/html`
+- Runs as `grain-bites.service` (Node on :8792, serves `dist/` + `/ws`; games saved in `/home/gee/grain-bites-data`); nginx proxies `grainbites.geeb.us` to it incl. websocket
 - Domain: `grainbites.geeb.us`
 - nginx config: `/home/gee/grain-bites/grainbites.nginx.conf` (copy to `/etc/nginx/sites-available/`)
-- Deploy with: `git push` then `./deploy.sh grain-bites` from `~/Development` (add it to the Vite-build project list alongside `lostship`)
+- Deploy with: `git push` then `./deploy.sh grain-bites` from `~/Development` (pull, `npm ci`, build, restart the service)
 - No sudo access in Claude sessions — user must run copy/nginx/certbot commands manually
 - SSL: `certbot certonly --webroot -w /var/www/html/grainbites -d grainbites.geeb.us` (not `--nginx`)
 
@@ -62,3 +67,5 @@ npm test
 ## Important Context
 
 - No backend: all game state lives in the browser tab; refreshing resets the game.
+
+- Online games: seat 0 is the "human" team slot, seat 1 the "ai" slot; online logs use `@human`/`@ai` markers that clients replace with names. Dice are rolled on the server only.

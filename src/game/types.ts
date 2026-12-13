@@ -51,6 +51,8 @@ export interface GameState {
   log: string[];
   current?: AttackContext;
   winner?: PlayerId;
+  /** between two people (log lines use @human/@ai markers) rather than person vs computer */
+  online?: boolean;
 }
 
 export function otherPlayer(p: PlayerId): PlayerId {

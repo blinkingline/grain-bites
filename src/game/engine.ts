@@ -15,13 +15,19 @@ import type {
 } from "./types";
 import { otherPlayer } from "./types";
 
-export function createInitialState(): GameState {
+/**
+ * `online` games are between two people: seat 0 is "human", seat 1 is "ai" (the ids are just team slots), and the log
+ * names players with `@human` / `@ai` markers that each client replaces with the player's name.
+ */
+export function createInitialState(opts: { first?: PlayerId; online?: boolean } = {}): GameState {
+  const first = opts.first ?? "human";
   return {
     teams: { human: createTeam(), ai: createTeam() },
-    attacker: "human",
+    attacker: first,
     phase: "choose-attack",
     turnNumber: 1,
-    log: ["Game start. Human attacks first."],
+    log: [opts.online ? `Game start. @${first} attacks first.` : "Game start. Human attacks first."],
+    ...(opts.online ? { online: true } : {}),
   };
 }
 
@@ -55,7 +61,7 @@ export class GameEngine {
     const s = this.state;
     if (s.phase !== "choose-attack") throw new Error("Not in choose-attack phase");
     const dice = rollDice(kind === "fast" ? 2 : 3);
-    log(s, `${label(s.attacker)} ${verb(s.attacker, "launch")} a ${kind === "fast" ? "Fast (2d6)" : "Slow (3d6)"} attack: rolled ${dice.join(", ")}.`);
+    log(s, `${label(s, s.attacker)} ${verb(s, s.attacker, "launch")} a ${kind === "fast" ? "Fast (2d6)" : "Slow (3d6)"} attack: rolled ${dice.join(", ")}.`);
 
     s.current = { kind, attackDice: dice };
     s.phase = "assign";
@@ -71,7 +77,7 @@ export class GameEngine {
     const dice = s.current.attackDice.slice();
     dice[dieIndex] = clampDie(dice[dieIndex] + direction);
     s.current.attackDice = dice;
-    log(s, `${label(s.attacker)} ${verb(s.attacker, "spend")} a Bounce, die ${dieIndex + 1} is now ${dice[dieIndex]}.`);
+    log(s, `${label(s, s.attacker)} ${verb(s, s.attacker, "spend")} a Bounce, die ${dieIndex + 1} is now ${dice[dieIndex]}.`);
   }
 
   /** Attacker gives up on this attack after Bounces still leave no legal target; defender gains a Bounce. */
@@ -84,7 +90,7 @@ export class GameEngine {
     }
     const defenderTeam = s.teams[defenderId];
     defenderTeam.bounces = Math.min(3, defenderTeam.bounces + 1);
-    log(s, `No die matches a surviving target on ${possessiveLower(defenderId)} team. ${label(defenderId)} ${verb(defenderId, "gain")} a Bounce.`);
+    log(s, `No die matches a surviving target on ${possessiveLower(s, defenderId)} team. ${label(s, defenderId)} ${verb(s, defenderId, "gain")} a Bounce.`);
     this.finalizeTurn();
   }
 
@@ -99,7 +105,7 @@ export class GameEngine {
 
     s.current.assignedIndex = dieIndex;
     s.current.targetRange = targetRange;
-    log(s, `${label(s.attacker)} ${verb(s.attacker, "assign")} die ${dieValue} to ${possessiveLower(defenderId)} ${targetRange}.`);
+    log(s, `${label(s, s.attacker)} ${verb(s, s.attacker, "assign")} die ${dieValue} to ${possessiveLower(s, defenderId)} ${targetRange}.`);
     s.phase = "defend";
   }
 
@@ -110,7 +116,7 @@ export class GameEngine {
     s.current.defense = defense;
     const rerollCount = s.current.attackDice.length - 1;
     s.current.rerollDice = rollDice(rerollCount);
-    log(s, `${label(defenderId)} ${verb(defenderId, "choose")} to ${defense === "dodge" ? "Dodge" : "Catch"}, rerolling: ${s.current.rerollDice.join(", ")}.`);
+    log(s, `${label(s, defenderId)} ${verb(s, defenderId, "choose")} to ${defense === "dodge" ? "Dodge" : "Catch"}, rerolling: ${s.current.rerollDice.join(", ")}.`);
     s.phase = "defend-bounce";
   }
 
@@ -125,7 +131,7 @@ export class GameEngine {
     const dice = s.current.rerollDice.slice();
     dice[dieIndex] = clampDie(dice[dieIndex] + direction);
     s.current.rerollDice = dice;
-    log(s, `${label(defenderId)} ${verb(defenderId, "spend")} a Bounce, reroll die ${dieIndex + 1} is now ${dice[dieIndex]}.`);
+    log(s, `${label(s, defenderId)} ${verb(s, defenderId, "spend")} a Bounce, reroll die ${dieIndex + 1} is now ${dice[dieIndex]}.`);
   }
 
   resolve() {
@@ -138,13 +144,13 @@ export class GameEngine {
     const success = defenseSucceeds(defense, rerollDice, targetRange);
 
     if (success && defense === "catch") {
-      log(s, `${label(defenderId)} ${verb(defenderId, "catch")} it! ${label(defenderId)} may eliminate one of ${possessiveLower(s.attacker)} team members.`);
+      log(s, `${label(s, defenderId)} ${verb(s, defenderId, "catch")} it! ${label(s, defenderId)} may eliminate one of ${possessiveLower(s, s.attacker)} team members.`);
       s.phase = "choose-elimination";
       return;
     }
 
     if (success && defense === "dodge") {
-      log(s, `${possessive(defenderId)} ${targetRange} dodges the attack and survives.`);
+      log(s, `${possessive(s, defenderId)} ${targetRange} dodges the attack and survives.`);
       this.finalizeTurn();
       return;
     }
@@ -152,7 +158,7 @@ export class GameEngine {
     // Defense failed either way: the originally targeted member is eliminated.
     const member = s.teams[defenderId].members.find((m) => m.range === targetRange)!;
     member.alive = false;
-    log(s, `${possessive(defenderId)} ${targetRange} is eliminated!`);
+    log(s, `${possessive(s, defenderId)} ${targetRange} is eliminated!`);
     this.finalizeTurn();
   }
 
@@ -163,7 +169,7 @@ export class GameEngine {
     if (!member || !member.alive) throw new Error("Invalid elimination target");
     member.alive = false;
     const eliminator = otherPlayer(s.attacker);
-    log(s, `${label(eliminator)} ${verb(eliminator, "eliminate")} ${possessiveLower(s.attacker)} ${targetRange}!`);
+    log(s, `${label(s, eliminator)} ${verb(s, eliminator, "eliminate")} ${possessiveLower(s, s.attacker)} ${targetRange}!`);
     this.finalizeTurn();
   }
 
@@ -176,7 +182,7 @@ export class GameEngine {
       s.winner = humanDead ? "ai" : "human";
       s.phase = "game-over";
       s.current = undefined;
-      log(s, `${label(s.winner)} ${verb(s.winner, "win")}!`);
+      log(s, `${label(s, s.winner)} ${verb(s, s.winner, "win")}!`);
       return;
     }
 
@@ -187,21 +193,21 @@ export class GameEngine {
   }
 }
 
-function label(p: PlayerId): string {
-  return p === "human" ? "You" : "The computer";
+function label(s: GameState, p: PlayerId): string {
+  return s.online ? `@${p}` : p === "human" ? "You" : "The computer";
 }
 
-function possessive(p: PlayerId): string {
-  return p === "human" ? "Your" : "The computer's";
+function possessive(s: GameState, p: PlayerId): string {
+  return s.online ? `@${p}'s` : p === "human" ? "Your" : "The computer's";
 }
 
-function possessiveLower(p: PlayerId): string {
-  return p === "human" ? "your" : "the computer's";
+function possessiveLower(s: GameState, p: PlayerId): string {
+  return s.online ? `@${p}'s` : p === "human" ? "your" : "the computer's";
 }
 
 /** "You" takes the base verb form; "The computer" (third person) needs it conjugated. */
-function verb(p: PlayerId, base: string): string {
-  if (p === "human") return base;
+function verb(s: GameState, p: PlayerId, base: string): string {
+  if (p === "human" && !s.online) return base;
   if (/(?:[sxz]|[cs]h)$/.test(base)) return `${base}es`;
   return `${base}s`;
 }

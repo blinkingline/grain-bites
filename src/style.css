@@ -338,3 +338,9 @@ body {
 .modal .btn {
   margin-top: 0.7rem;
 }
+
+/* menu + invite-link games */
+.menu { max-width: 34rem; margin: 3rem auto; padding: 0 1rem; text-align: center; display: flex; flex-direction: column; gap: 1rem; align-items: center; }
+.onlinebar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: 0 8px 8px; }
+.onlinebar input { width: min(24rem, 60vw); }
+.onlinebar .msg { flex-basis: 100%; font-size: .85em; opacity: .8; }
