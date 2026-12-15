@@ -5,7 +5,9 @@ import { validAssignments } from "./game/rules";
 import { otherPlayer, RANGE_IDS, type GameState, type PlayerId } from "./game/types";
 import { Net, getToken, saveToken, type NetStatus } from "./net";
 import { SLOT, type Meta, type S2C, type SeatNames } from "./protocol";
-import { fetchNext, parseRoomHash, seatLink, signInUrl, type NextInfo } from "./vendor/geebkit/client";
+import { bggButtonHtml, fetchNext, fetchPlay, logPlayOnBgg, parseRoomHash, playSummary, seatLink, signInUrl, watchLogged, type NextInfo, type PlayInfo } from "./vendor/geebkit/client";
+
+const BGG_ID = 481290; // BoardGameGeek id of Grain Bites
 import "./style.css";
 
 const appEl = document.getElementById("app")!;
@@ -31,6 +33,7 @@ interface Online {
   account: { name: string } | null;
   meta: Meta | null;
   next: NextInfo | null;
+  play: PlayInfo | null;
   full: boolean;
   rematchAsked: boolean;
   oppRematch: boolean;
@@ -142,6 +145,17 @@ function buildHeader(): HTMLElement {
       btn.disabled = online.rematchAsked || !online.present[1 - online.seat];
       btn.onclick = () => { online!.rematchAsked = true; online!.net.send({ t: "rematch" }); render(); };
       header.appendChild(btn);
+      if (online.account) {
+        const wrap = el("span"); wrap.innerHTML = bggButtonHtml(HUB, online.next?.user, online.play?.logged);
+        const bgg = wrap.querySelector<HTMLElement>("#o-bgg");
+        if (bgg) bgg.onclick = async () => {
+          const o = online!; const room = o.room;
+          const r = await logPlayOnBgg(HUB, o.next?.user, "grainbites", room, BGG_ID, playSummary(o.play, "Grain Bites, played online. Location: Gee's Game Hub."));
+          toast(r.message);
+          if (r.logged) { if (o.play) o.play.logged = true; render(); } else watchLogged(HUB, "grainbites", room, (i) => { if (online?.room === room) { online.play = i; render(); } });
+        };
+        if (wrap.firstElementChild) header.appendChild(wrap);
+      }
     } else {
       const btn = el("button", "btn btn--primary", "New Game");
       btn.onclick = () => {
@@ -510,6 +524,7 @@ function refreshNext(room: string) {
     if (!online || online.room !== room || !online.account) return;
     const n = await fetchNext(HUB, "grainbites", room);
     if (n && online && online.room === room) { online.next = n; render(); }
+    if (online && online.room === room && online.state?.phase === "game-over") { const pl = await fetchPlay(HUB, "grainbites", room); if (pl && online && online.room === room) { online.play = pl; render(); } }
   }, 700); // the hub hears about the move from the game server a moment after we do
 }
 
@@ -517,7 +532,7 @@ function startOnline(room: string) {
   leave(); mode = "online";
   const o: Online = {
     room, state: null, seat: 0, status: "connecting", present: [false, false], joined: [false, false], names: [null, null],
-    account: null, meta: null, next: null, full: false, rematchAsked: false, oppRematch: false,
+    account: null, meta: null, next: null, play: null, full: false, rematchAsked: false, oppRematch: false,
     net: new Net(room, {
       status: (st) => { o.status = st; render(); },
       msg: (m: S2C) => onMsg(o, m),
